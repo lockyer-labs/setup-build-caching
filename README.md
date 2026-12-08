@@ -226,13 +226,14 @@ clean with `cargo build --locked`, on `ubuntu-24.04` runners with the GitHub Act
 - **Warm cache** uses the action in a later job, on a different VM, reading what the first run stored.
 
 Runner VMs vary a lot in speed, so each job also builds without sccache first, and each sccache build
-is compared with the build without it on the same VM. These are from a single
-[run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288) in December 2026.
+is compared with the build without it on the same VM. These are from
+[one run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288) in December 2026,
+except uv's warm cache numbers, which are explained below.
 
 | Project | Without sccache | Empty cache | Warm cache | Warm cache hits | Failed uploads |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | [typst](https://github.com/typst/typst) v0.15.1 | 359 s | 435 s (1.08× slower) | 60 s (**5.2× faster**) | 349 of 349 | 0 |
-| [uv](https://github.com/astral-sh/uv) 0.13.13 | 164 s | 272 s (2.0× slower) | 106 s (**1.8× faster**) | 824 of 933 | 109 |
+| [uv](https://github.com/astral-sh/uv) 0.13.13 | 164 s | 272 s (2.0× slower) | 118 s (**1.1× faster**) | 932 of 933 | 109 |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | 13 s | 9 s (1.4× faster) | 9 s (**1.3× faster**) | 36 of 36 | 0 |
 
 "Without sccache" is the mean of the two builds without it. They differed by up to 30% between VMs,
@@ -245,8 +246,14 @@ so treat these numbers as rough.
 - **The first build is slower,** because it uploads every result: 8% slower for typst.
 - **Large projects hit the GitHub Actions cache's rate limit.** uv's first build stored 933 results in
   about 4.5 minutes, just over the [limit](#github-actions-cache-limits) of 200 uploads a minute, and
-  109 uploads failed. Those crates were then compiled again in the warm build, and the uploads probably
-  account for much of the first build taking twice as long. The `s3` backend has no such limit.
+  109 uploads failed. The `s3` backend has no such limit.
+- **uv gains little even with a full cache.** To measure a full cache, a
+  [second run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48075836326) built uv alone,
+  first storing the 109 missing results in the first run's cache, then building again on another VM
+  with 932 of 933 crates cached. That took 118 s, against 133 s without sccache on the same VM. Much of
+  uv's build is linking its large binaries and compiling build scripts and proc-macros, none of which
+  can be cached. Cache reads were also slow in that run, averaging 0.27 s each against 0.07 s in the
+  first run, which adds up over 932 of them.
 
 ## Development
 

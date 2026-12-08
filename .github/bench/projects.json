@@ -1,0 +1,5 @@
+[
+  { "project": "ripgrep", "repository": "BurntSushi/ripgrep", "ref": "16.0.0" },
+  { "project": "typst", "repository": "typst/typst", "ref": "v0.15.1" },
+  { "project": "uv", "repository": "astral-sh/uv", "ref": "0.13.13" }
+]

@@ -2,33 +2,56 @@ name: Benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      projects:
+        description: Comma-separated projects from .github/bench/projects.json, e.g. "uv". Leave blank for all.
+        default: ""
+      reuse-cache:
+        description: >-
+          Top up an earlier run's cache instead of starting from an empty one, given as
+          <run id>-<attempt>, e.g. 48069534288-1. The first job then only stores what is missing.
+        default: ""
 
 permissions:
   contents: read
 
 env:
   RESULTS: ${{ github.workspace }}/bench-results
+  CACHE_RUN: ${{ inputs.reuse-cache || format('{0}-{1}', github.run_id, github.run_attempt) }}
 
 jobs:
+  projects:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        env:
+          PROJECTS: ${{ inputs.projects }}
+        run: |
+          matrix="$(jq -c --arg want "$PROJECTS" \
+            '($want | gsub(" "; "") | split(",") | map(select(. != ""))) as $w
+             | map(select(($w | length) == 0 or (.project | IN($w[]))))' .github/bench/projects.json)"
+          if [[ $matrix == "[]" ]]; then
+            echo "::error::No projects match '$PROJECTS'"
+            exit 1
+          fi
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+
   # Fills an empty cache. Runs one project at a time, so the projects do not share the
   # GitHub Actions cache's limit of 200 uploads a minute per repository.
   cold:
     name: cold / ${{ matrix.project }}
+    needs: projects
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       max-parallel: 1
-      matrix: &projects
-        include:
-          - project: ripgrep
-            repository: BurntSushi/ripgrep
-            ref: 16.0.0
-          - project: typst
-            repository: typst/typst
-            ref: v0.15.1
-          - project: uv
-            repository: astral-sh/uv
-            ref: 0.13.13
+      matrix:
+        include: ${{ fromJSON(needs.projects.outputs.matrix) }}
     env:
       BENCH_PROJECT: ${{ matrix.project }}
     steps:
@@ -51,12 +74,14 @@ jobs:
 
       - uses: ./
         with:
-          gha-version: bench-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
           summary: false
 
-      - name: Build with sccache and an empty cache
+      - name: Build with sccache, filling the cache
         working-directory: project
-        run: node ../.github/bench/build.mjs sccache-cold "$RESULTS"
+        run: node ../.github/bench/build.mjs "$LABEL" "$RESULTS"
+        env:
+          LABEL: ${{ inputs.reuse-cache && 'sccache-topup' || 'sccache-cold' }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -66,11 +91,12 @@ jobs:
   # Reads the cache from another VM, as the next CI run would.
   warm:
     name: warm / ${{ matrix.project }}
-    needs: cold
+    needs: [projects, cold]
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      matrix: *projects
+      matrix:
+        include: ${{ fromJSON(needs.projects.outputs.matrix) }}
     env:
       BENCH_PROJECT: ${{ matrix.project }}
     steps:
@@ -93,7 +119,7 @@ jobs:
 
       - uses: ./
         with:
-          gha-version: bench-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
           read-only: true
           summary: false
 

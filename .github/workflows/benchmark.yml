@@ -1,0 +1,122 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RESULTS: ${{ github.workspace }}/bench-results
+
+jobs:
+  # Fills an empty cache. Runs one project at a time, so the projects do not share the
+  # GitHub Actions cache's limit of 200 uploads a minute per repository.
+  cold:
+    name: cold / ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: &projects
+        include:
+          - project: ripgrep
+            repository: BurntSushi/ripgrep
+            ref: 16.0.0
+          - project: typst
+            repository: typst/typst
+            ref: v0.15.1
+          - project: uv
+            repository: astral-sh/uv
+            ref: 0.13.13
+    env:
+      BENCH_PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: project
+          persist-credentials: false
+      - name: Install the toolchain and fetch dependencies
+        working-directory: project
+        run: cargo fetch --locked
+
+      - name: Build without sccache
+        working-directory: project
+        run: node ../.github/bench/build.mjs plain-1 "$RESULTS"
+
+      - uses: ./
+        with:
+          gha-version: bench-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          summary: false
+
+      - name: Build with sccache and an empty cache
+        working-directory: project
+        run: node ../.github/bench/build.mjs sccache-cold "$RESULTS"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-cold-${{ matrix.project }}
+          path: ${{ env.RESULTS }}/
+
+  # Reads the cache from another VM, as the next CI run would.
+  warm:
+    name: warm / ${{ matrix.project }}
+    needs: cold
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: *projects
+    env:
+      BENCH_PROJECT: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: project
+          persist-credentials: false
+      - name: Install the toolchain and fetch dependencies
+        working-directory: project
+        run: cargo fetch --locked
+
+      - name: Build without sccache
+        working-directory: project
+        run: node ../.github/bench/build.mjs plain-2 "$RESULTS"
+
+      - uses: ./
+        with:
+          gha-version: bench-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          read-only: true
+          summary: false
+
+      - name: Build with sccache and a warm cache
+        working-directory: project
+        run: node ../.github/bench/build.mjs sccache-warm "$RESULTS"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-warm-${{ matrix.project }}
+          path: ${{ env.RESULTS }}/
+
+  report:
+    needs: [cold, warm]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-*
+          path: results
+      - name: Summarise
+        run: node .github/bench/report.mjs results | tee -a "$GITHUB_STEP_SUMMARY"

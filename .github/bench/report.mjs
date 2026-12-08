@@ -2,6 +2,8 @@
 // Combines every build.mjs result under <results-dir> into a Markdown table.
 // Each job builds once without sccache before building with it, and each sccache build is
 // compared with the build without it on the same VM, because runner VMs vary in speed.
+// With the workflow's `parallel` input there is only plain-1, from its own VM, and every
+// sccache build is compared with that.
 import { readdirSync, readFileSync } from "node:fs";
 
 const root = process.argv[2];
@@ -44,7 +46,7 @@ for (const [name, r] of Object.entries(projects).sort(([a], [b]) => a.localeComp
   const plain = [r["plain-1"], r["plain-2"]].filter(Boolean);
   const meanPlain = plain.length ? { seconds: plain.reduce((total, p) => total + p.seconds, 0) / plain.length } : undefined;
   lines.push(
-    `| ${name} | ${seconds(meanPlain)} | ${compared(r["sccache-cold"], r["plain-1"])} | ${compared(r["sccache-warm"], r["plain-2"])} | ${hitRate(r["sccache-warm"])} | ${r["sccache-warm"]?.not_cacheable ?? "–"} | ${r["sccache-cold"]?.errors ?? "–"} |`,
+    `| ${name} | ${seconds(meanPlain)} | ${compared(r["sccache-cold"], r["plain-1"])} | ${compared(r["sccache-warm"], r["plain-2"] ?? r["plain-1"])} | ${hitRate(r["sccache-warm"])} | ${r["sccache-warm"]?.not_cacheable ?? "–"} | ${r["sccache-cold"]?.errors ?? "–"} |`,
   );
 }
 lines.push("");

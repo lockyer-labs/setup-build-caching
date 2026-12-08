@@ -33,15 +33,14 @@ function hitRate(result) {
 const lines = [
   "## sccache benchmark",
   "",
-  "| Project | Without sccache | sccache, empty cache | sccache, warm cache | Warm cache hits | Not cacheable | Cache errors |",
+  "| Project | Without sccache | sccache, empty cache | sccache, warm cache | Warm cache hits | Not cacheable | Failed uploads |",
   "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
 ];
 for (const [name, r] of Object.entries(projects).sort(([a], [b]) => a.localeCompare(b))) {
   const plain = [r["plain-1"], r["plain-2"]].filter(Boolean);
   const meanPlain = plain.length ? { seconds: plain.reduce((total, p) => total + p.seconds, 0) / plain.length } : undefined;
-  const errors = (r["sccache-cold"]?.errors ?? 0) + (r["sccache-warm"]?.errors ?? 0);
   lines.push(
-    `| ${name} | ${seconds(meanPlain)} | ${compared(r["sccache-cold"], r["plain-1"])} | ${compared(r["sccache-warm"], r["plain-2"])} | ${hitRate(r["sccache-warm"])} | ${r["sccache-warm"]?.not_cacheable ?? "–"} | ${errors} |`,
+    `| ${name} | ${seconds(meanPlain)} | ${compared(r["sccache-cold"], r["plain-1"])} | ${compared(r["sccache-warm"], r["plain-2"])} | ${hitRate(r["sccache-warm"])} | ${r["sccache-warm"]?.not_cacheable ?? "–"} | ${r["sccache-cold"]?.errors ?? "–"} |`,
   );
 }
 lines.push("");

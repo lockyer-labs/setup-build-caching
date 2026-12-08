@@ -219,41 +219,49 @@ The action stops the sccache server at the end of the job.
 ## Benchmarks
 
 The [Benchmark workflow](.github/workflows/benchmark.yml) builds three open source Rust projects from
-clean with `cargo build --locked`, on `ubuntu-24.04` runners with the GitHub Actions cache:
+clean with `cargo build --locked`, on `ubuntu-24.04` runners, with either the GitHub Actions cache or
+a Cloudflare R2 bucket with the `wnam` location hint:
 
 - **Without sccache** is plain Cargo, as before adding this action.
 - **Empty cache** uses the action with nothing in the cache yet, as on the first run.
 - **Warm cache** uses the action in a later job, on a different VM, reading what the first run stored.
 
 Runner VMs vary a lot in speed, so each job also builds without sccache first, and each sccache build
-is compared with the build without it on the same VM. These are from
-[one run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288) in December 2026,
-except uv's warm cache numbers, which are explained below.
+is compared with the build without it on the same VM. These are from December 2026: one
+[GitHub Actions cache run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288),
+with uv's warm cache from a [second run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48075836326),
+and two R2 runs ([empty cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48082481725),
+[warm cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48090152177)).
 
-| Project | Without sccache | Empty cache | Warm cache | Warm cache hits | Failed uploads |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [typst](https://github.com/typst/typst) v0.15.1 | 359 s | 435 s (1.08× slower) | 60 s (**5.2× faster**) | 349 of 349 | 0 |
-| [uv](https://github.com/astral-sh/uv) 0.13.13 | 164 s | 272 s (2.0× slower) | 118 s (**1.1× faster**) | 932 of 933 | 109 |
-| [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | 13 s | 9 s (1.4× faster) | 9 s (**1.3× faster**) | 36 of 36 | 0 |
+| Project | Cache | Without sccache | Empty cache | Warm cache | Failed uploads |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [typst](https://github.com/typst/typst) v0.15.1 | GitHub Actions | 359 s | 435 s (1.08× slower) | 60 s (**5.2× faster**) | 0 |
+| | R2 | 366 s | 351 s (1.06× slower) | 77 s (**5.3× faster**) | 0 |
+| [uv](https://github.com/astral-sh/uv) 0.13.13 | GitHub Actions | 164 s | 272 s (2.0× slower) | 118 s (**1.1× faster**) | 109 |
+| | R2 | 147 s | 253 s (1.6× slower) | 85 s (**1.6× faster**) | 0 |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | GitHub Actions | 13 s | 9 s (1.4× faster) | 9 s (**1.3× faster**) | 0 |
+| | R2 | 13 s | 11 s (1.3× faster) | 5 s (**2.6× faster**) | 0 |
 
-"Without sccache" is the mean of the two builds without it. They differed by up to 30% between VMs,
-so treat these numbers as rough.
+"Without sccache" is the mean of the two builds without it. They differed by up to 50% between VMs,
+so treat these numbers as rough. Every warm build hit every cacheable crate, except uv with the GitHub
+Actions cache, which hit 932 of 933.
 
-- **Medium and large projects gain the most.** With every crate cached, typst built 5.2× faster.
-- **Small projects gain little.** Build scripts, proc-macros and linking can't be cached, and they take
-  up most of ripgrep's build. Its first build was faster even with an empty cache, probably because the
+- **Medium and large projects gain the most.** With every crate cached, typst built about 5× faster.
+- **Small projects gain less.** Build scripts, proc-macros and linking can't be cached, and they take
+  up much of ripgrep's build. Its first build was faster even with an empty cache, probably because the
   action turns off incremental compilation, which only costs time on a clean build.
-- **The first build is slower,** because it uploads every result: 8% slower for typst.
+- **The first build is slower,** because it uploads every result. uv's took 1.6× as long with R2,
+  which has no rate limit, so this is the cost of 933 uploads rather than of failed ones.
 - **Large projects hit the GitHub Actions cache's rate limit.** uv's first build stored 933 results in
   about 4.5 minutes, just over the [limit](#github-actions-cache-limits) of 200 uploads a minute, and
-  109 uploads failed. The `s3` backend has no such limit.
-- **uv gains little even with a full cache.** To measure a full cache, a
-  [second run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48075836326) built uv alone,
-  first storing the 109 missing results in the first run's cache, then building again on another VM
-  with 932 of 933 crates cached. That took 118 s, against 133 s without sccache on the same VM. Much of
-  uv's build is linking its large binaries and compiling build scripts and proc-macros, none of which
-  can be cached. Cache reads were also slow in that run, averaging 0.27 s each against 0.07 s in the
-  first run, which adds up over 932 of them.
+  109 uploads failed. R2 stored all of them.
+- **R2 was as fast as the GitHub Actions cache, or faster.** Its warm builds were faster for uv and
+  ripgrep and the same for typst. Cache reads from R2 averaged 0.12 to 0.20 s, against 0.07 and 0.27 s
+  in the two GitHub Actions cache runs, so with one run each this may be the VMs as much as the cache.
+  The second R2 run's first job also built against a full cache, on another VM: ripgrep was 1.9×,
+  typst 3.6× and uv 1.2× faster than without sccache.
+- **uv gains the least.** Much of its build is linking its large binaries and compiling build scripts
+  and proc-macros, none of which can be cached.
 
 ## Development
 

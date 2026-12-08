@@ -14,10 +14,16 @@ if (!root) {
 
 const projects = {};
 const backends = new Set();
+const engines = new Set();
 for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".json"))) {
   const result = JSON.parse(readFileSync(`${root}/${file}`, "utf8"));
+  // Results from before kache was added label cached builds sccache-*.
+  result.label = result.label.replace(/^sccache-/, "cached-");
   (projects[result.project] ??= {})[result.label] = result;
-  if (result.label.startsWith("sccache")) backends.add(result.backend ?? "gha");
+  if (result.label.startsWith("cached")) {
+    backends.add(result.backend ?? "gha");
+    engines.add(result.engine ?? "sccache");
+  }
 }
 
 const seconds = (result) => (result ? `${result.seconds.toFixed(0)} s` : "–");
@@ -35,18 +41,18 @@ function hitRate(result) {
 }
 
 const lines = [
-  "## sccache benchmark",
+  "## Build cache benchmark",
   "",
-  `Cache backend: ${[...backends].join(", ") || "–"}`,
+  `Engine: ${[...engines].join(", ") || "–"}. Cache backend: ${[...backends].join(", ") || "–"}.`,
   "",
-  "| Project | Without sccache | sccache, empty cache | sccache, warm cache | Warm cache hits | Not cacheable | Failed uploads |",
+  "| Project | Without a cache | Empty cache | Warm cache | Warm cache hits | Not cacheable | Cache errors while filling |",
   "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
 ];
 for (const [name, r] of Object.entries(projects).sort(([a], [b]) => a.localeCompare(b))) {
   const plain = [r["plain-1"], r["plain-2"]].filter(Boolean);
   const meanPlain = plain.length ? { seconds: plain.reduce((total, p) => total + p.seconds, 0) / plain.length } : undefined;
   lines.push(
-    `| ${name} | ${seconds(meanPlain)} | ${compared(r["sccache-cold"], r["plain-1"])} | ${compared(r["sccache-warm"], r["plain-2"] ?? r["plain-1"])} | ${hitRate(r["sccache-warm"])} | ${r["sccache-warm"]?.not_cacheable ?? "–"} | ${r["sccache-cold"]?.errors ?? "–"} |`,
+    `| ${name} | ${seconds(meanPlain)} | ${compared(r["cached-cold"], r["plain-1"])} | ${compared(r["cached-warm"], r["plain-2"] ?? r["plain-1"])} | ${hitRate(r["cached-warm"])} | ${r["cached-warm"]?.not_cacheable ?? "–"} | ${r["cached-cold"]?.errors ?? "–"} |`,
   );
 }
 lines.push("");

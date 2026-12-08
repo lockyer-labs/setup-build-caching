@@ -20,6 +20,11 @@ on:
         type: choice
         options: [gha, r2]
         default: gha
+      engine:
+        description: Compiler cache to benchmark. kache runs through its own action, kunobi-ninja/kache-action.
+        type: choice
+        options: [sccache, kache]
+        default: sccache
       parallel:
         description: >-
           Build without sccache in its own job, alongside filling the cache, instead of before it
@@ -34,6 +39,8 @@ env:
   RESULTS: ${{ github.workspace }}/bench-results
   CACHE_RUN: ${{ inputs.reuse-cache || format('{0}-{1}', github.run_id, github.run_attempt) }}
   BENCH_BACKEND: ${{ inputs.backend || 'gha' }}
+  BENCH_ENGINE: ${{ inputs.engine || 'sccache' }}
+  KACHE_VERSION: v2.5.1
 
 jobs:
   projects:
@@ -94,7 +101,7 @@ jobs:
       - name: Prepare
         working-directory: project
         run: node ../.github/bench/build.mjs prepare
-      - name: Build without sccache
+      - name: Build without a cache
         working-directory: project
         run: node ../.github/bench/build.mjs plain-1 "$RESULTS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,15 +109,16 @@ jobs:
           name: bench-plain-${{ matrix.project }}
           path: ${{ env.RESULTS }}/
 
-  # Fills an empty cache. With the GitHub Actions cache, runs one project at a time, so the
-  # projects do not share its limit of 200 uploads a minute per repository.
+  # Fills an empty cache. With sccache and the GitHub Actions cache, runs one project at a time,
+  # so the projects do not share its limit of 200 uploads a minute per repository. kache stores
+  # its whole local store there as one entry, so it is not affected.
   cold:
     name: cold / ${{ matrix.project }}
     needs: projects
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.backend == 'r2' && 4 || 1 }}
+      max-parallel: ${{ (inputs.backend == 'r2' || inputs.engine == 'kache') && 4 || 1 }}
       matrix:
         include: ${{ fromJSON(needs.projects.outputs.matrix) }}
     env:
@@ -132,12 +140,13 @@ jobs:
         working-directory: project
         run: node ../.github/bench/build.mjs prepare
 
-      - name: Build without sccache
+      - name: Build without a cache
         if: ${{ !inputs.parallel }}
         working-directory: project
         run: node ../.github/bench/build.mjs plain-1 "$RESULTS"
 
       - uses: ./
+        if: ${{ inputs.engine != 'kache' }}
         with:
           backend: ${{ inputs.backend == 'r2' && 's3' || 'gha' }}
           gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
@@ -146,11 +155,27 @@ jobs:
           s3-key-prefix: bench/${{ matrix.project }}-${{ env.CACHE_RUN }}/
           summary: false
 
-      - name: Build with sccache, filling the cache
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
+        if: ${{ inputs.engine == 'kache' }}
+        with:
+          version: ${{ env.KACHE_VERSION }}
+          cache-executables: true
+          cache-c-cpp: true
+          cache-key-prefix: bench-kache-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-bucket: ${{ inputs.backend == 'r2' && vars.R2_BUCKET || '' }}
+          s3-endpoint: ${{ inputs.backend == 'r2' && format('https://{0}.r2.cloudflarestorage.com', vars.CLOUDFLARE_ACCOUNT_ID) || '' }}
+          s3-region: ${{ inputs.backend == 'r2' && 'auto' || 'us-east-1' }}
+          s3-prefix: bench/kache-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-access-key-id: ${{ inputs.backend == 'r2' && secrets.R2_ACCESS_KEY_ID || '' }}
+          s3-secret-access-key: ${{ inputs.backend == 'r2' && secrets.R2_SECRET_ACCESS_KEY || '' }}
+          pr-comment: false
+          job-summary: false
+
+      - name: Build with the cache, filling it
         working-directory: project
         run: node ../.github/bench/build.mjs "$LABEL" "$RESULTS"
         env:
-          LABEL: ${{ inputs.reuse-cache && 'sccache-topup' || 'sccache-cold' }}
+          LABEL: ${{ inputs.reuse-cache && 'cached-topup' || 'cached-cold' }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -185,12 +210,13 @@ jobs:
         working-directory: project
         run: node ../.github/bench/build.mjs prepare
 
-      - name: Build without sccache
+      - name: Build without a cache
         if: ${{ !inputs.parallel }}
         working-directory: project
         run: node ../.github/bench/build.mjs plain-2 "$RESULTS"
 
       - uses: ./
+        if: ${{ inputs.engine != 'kache' }}
         with:
           backend: ${{ inputs.backend == 'r2' && 's3' || 'gha' }}
           gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
@@ -200,9 +226,26 @@ jobs:
           read-only: true
           summary: false
 
-      - name: Build with sccache and a warm cache
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029 # v1
+        if: ${{ inputs.engine == 'kache' }}
+        with:
+          version: ${{ env.KACHE_VERSION }}
+          cache-executables: true
+          cache-c-cpp: true
+          cache-key-prefix: bench-kache-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-bucket: ${{ inputs.backend == 'r2' && vars.R2_BUCKET || '' }}
+          s3-endpoint: ${{ inputs.backend == 'r2' && format('https://{0}.r2.cloudflarestorage.com', vars.CLOUDFLARE_ACCOUNT_ID) || '' }}
+          s3-region: ${{ inputs.backend == 'r2' && 'auto' || 'us-east-1' }}
+          s3-prefix: bench/kache-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-access-key-id: ${{ inputs.backend == 'r2' && secrets.R2_ACCESS_KEY_ID || '' }}
+          s3-secret-access-key: ${{ inputs.backend == 'r2' && secrets.R2_SECRET_ACCESS_KEY || '' }}
+          save-cache: false
+          pr-comment: false
+          job-summary: false
+
+      - name: Build with a warm cache
         working-directory: project
-        run: node ../.github/bench/build.mjs sccache-warm "$RESULTS"
+        run: node ../.github/bench/build.mjs cached-warm "$RESULTS"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -137,8 +137,65 @@ scripts, can then read and write the cache too. Use `read-only` for jobs that bu
 If the cache service is not available, for example when running under
 [act](https://github.com/nektos/act), the action warns and uses the local disk instead.
 
-The GitHub Actions cache is limited to 10 GB per repository by default and evicts least recently used
-entries. sccache keeps building if it is rate limited, but those results are not stored.
+### GitHub Actions cache limits
+
+GitHub [limits](https://docs.github.com/en/actions/reference/limits) each repository to
+**200 cache uploads and 1,500 cache downloads a minute**, shared by every job running at the time,
+and neither limit can be raised. sccache stores one cache entry per compilation, such as one per crate,
+so it reaches these limits much sooner than `actions/cache`, which stores one archive per job:
+
+- A cold build of a project with a few hundred crates can make more than 200 uploads in a minute on
+  its own, and a matrix multiplies that.
+- Once over a limit, uploads and downloads fail until the minute is up. sccache keeps compiling, but
+  those results are not stored or reused, and they show up as cache errors in the job summary.
+
+To stay under the limits, write to the cache from as few jobs as possible and make the rest read-only,
+for example by only writing from the default branch, or from one leg of a matrix:
+
+```yaml
+  - uses: lockyer-labs/setup-sccache@v0.1.0
+    with:
+      read-only: ${{ github.ref != 'refs/heads/main' || matrix.os != 'ubuntu-24.04' }}
+```
+
+The cache also holds 10 GB per repository by default, evicts the least recently used entries beyond
+that, and removes entries that have not been used for 7 days. For large projects or wide matrices, the
+`s3` backend has none of these limits.
+
+### Where to put an S3 bucket
+
+sccache makes at least one request to the bucket for every cacheable compilation, so the bucket's
+distance from the runners adds to every one of them. Put it in the region closest to where your jobs run.
+
+Where the runners are depends on the CI provider. This table groups providers by where their runners'
+traffic reaches the internet, as measured by [runnersbench](https://runnersbench.com/#s-locations) in
+December 2026. The locations are approximate, from IP addresses, and providers can move or add regions,
+so check with yours.
+
+| Runners in | CI providers | AWS S3 region | Other S3-compatible storage |
+| --- | --- | --- | --- |
+| US East: Virginia, New York, South Carolina | Bitrise (macOS), Buildkite, Celesto, CircleCI, Depot, Groundbox (x64, arm64), Latchkey, Monk CI, Namespace, StarSling, WarpBuild (arm64) | `us-east-1` | R2 with the `enam` location hint |
+| US Central: Ohio, Illinois, Iowa, Texas | Beam, Bitrise (x64), FlameWill, GitHub (arm64), WarpBuild (x64) | `us-east-2` | R2 with `enam` |
+| US West: Oregon, Washington | Archil, GitHub (x64), Instabox, Luxor | `us-west-2` | R2 with `wnam` |
+| US West: California, Arizona, Nevada | Blacksmith, GitHub (macOS), Groundbox (macOS), WarpBuild (macOS) | `us-west-1` | R2 with `wnam` |
+| Canada: Quebec | Heaven, Jog, Jog Max | `ca-central-1` | OVHcloud Object Storage in `BHS` |
+| Western Europe: France, UK | Avrea (x64), boat, Checklane, Homemade, Tuist (x64) | `eu-west-3` (Paris), `eu-west-2` (London) | OVHcloud Object Storage in `GRA` or `RBX`; R2 with `weur` |
+| Central Europe: Germany | Run Cloud, Tuist (macOS), Ubicloud | `eu-central-1` | Hetzner Object Storage in `fsn1`; R2 with `weur` |
+| Northern Europe: Finland, Estonia | Avrea (arm64, macOS), RunJob | `eu-north-1` | Hetzner Object Storage in `hel1`; R2 with `eeur` |
+
+Runloft is left out because its traffic leaves through Cloudflare, which hides where its runners are.
+
+Cost matters as well as distance, because every cache hit is a download:
+
+- AWS S3 charges for data transferred out to the internet. Transfers to AWS compute in the same region
+  are free, which can help with providers whose runners run on AWS.
+- Cloudflare R2 charges nothing for data transferred out. Its buckets do not have a region: a location
+  hint, given when you create the bucket, chooses roughly where it is stored.
+- Several providers run on OVHcloud or Hetzner, whose object storage in the same location keeps
+  traffic inside their networks.
+
+See [Cloudflare R2 and other S3-compatible services](#cloudflare-r2-and-other-s3-compatible-services)
+for the inputs to use with storage outside AWS.
 
 ### Credentials
 

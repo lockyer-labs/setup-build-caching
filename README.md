@@ -1,5 +1,7 @@
 # setup-build-caching
 
+![Build times with and without setup-build-caching, for typst, uv and ripgrep, with the GitHub Actions cache and Cloudflare R2](.github/assets/benchmark.png)
+
 A GitHub Action that installs [sccache](https://github.com/mozilla/sccache) and configures it for
 the rest of the job. Compilations are cached in the GitHub Actions cache by default, or in
 [S3](https://github.com/mozilla/sccache/blob/main/docs/S3.md) or any S3-compatible service such as
@@ -217,8 +219,6 @@ later jobs skip the download.
 The action stops the sccache server at the end of the job.
 
 ## Benchmarks
-
-![Build times with and without setup-build-caching, for typst, uv and ripgrep, with the GitHub Actions cache and Cloudflare R2](.github/assets/benchmark.png)
 
 The [Benchmark workflow](.github/workflows/benchmark.yml) builds three open source Rust projects from
 clean with `cargo build --locked`, on `ubuntu-24.04` runners, with either the GitHub Actions cache or

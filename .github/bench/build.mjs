@@ -37,7 +37,7 @@ const start = performance.now();
 sh(project.build);
 const seconds = (performance.now() - start) / 1000;
 
-const result = { project: name, label, seconds };
+const result = { project: name, backend: process.env.BENCH_BACKEND ?? "gha", label, seconds };
 if (sccache) {
   const { stats } = JSON.parse(execFileSync("sccache", ["--show-stats", "--stats-format", "json"], { encoding: "utf8" }));
   const sum = (group) => Object.values(group?.counts ?? {}).reduce((total, n) => total + n, 0);

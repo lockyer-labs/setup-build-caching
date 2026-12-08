@@ -267,6 +267,13 @@ The [Test workflow](.github/workflows/test.yml) builds a small crate twice with 
 that the second build hits the cache. The S3 job uses [versitygw](https://github.com/versity/versitygw)
 as a local S3 server.
 
+The Benchmark workflow uses the GitHub Actions cache by default. To benchmark Cloudflare R2 instead,
+create an R2 bucket and an R2 API token with Object Read & Write access to it, then set these on the
+repository and run the workflow with `backend: r2`:
+
+- Variables: `R2_BUCKET` and `CLOUDFLARE_ACCOUNT_ID`.
+- Secrets: `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, the token's S3 credentials.
+
 ## Sponsor
 
 If this action saves you build time, consider [sponsoring @daniellockyer on GitHub](https://github.com/sponsors/daniellockyer).

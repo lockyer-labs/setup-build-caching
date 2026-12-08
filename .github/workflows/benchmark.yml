@@ -11,6 +11,13 @@ on:
           Top up an earlier run's cache instead of starting from an empty one, given as
           <run id>-<attempt>, e.g. 48069534288-1. The first job then only stores what is missing.
         default: ""
+      backend:
+        description: >-
+          Where sccache stores the cache. `r2` needs the R2_BUCKET and CLOUDFLARE_ACCOUNT_ID
+          repository variables and the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets.
+        type: choice
+        options: [gha, r2]
+        default: gha
 
 permissions:
   contents: read
@@ -18,6 +25,7 @@ permissions:
 env:
   RESULTS: ${{ github.workspace }}/bench-results
   CACHE_RUN: ${{ inputs.reuse-cache || format('{0}-{1}', github.run_id, github.run_attempt) }}
+  BENCH_BACKEND: ${{ inputs.backend || 'gha' }}
 
 jobs:
   projects:
@@ -28,6 +36,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the R2 configuration
+        if: ${{ inputs.backend == 'r2' }}
+        env:
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          HAS_KEYS: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [[ -z $R2_BUCKET || -z $CLOUDFLARE_ACCOUNT_ID || $HAS_KEYS != true ]]; then
+            echo "::error::backend r2 needs the R2_BUCKET and CLOUDFLARE_ACCOUNT_ID variables and the R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY secrets"
+            exit 1
+          fi
       - id: filter
         env:
           PROJECTS: ${{ inputs.projects }}
@@ -41,19 +60,22 @@ jobs:
           fi
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
-  # Fills an empty cache. Runs one project at a time, so the projects do not share the
-  # GitHub Actions cache's limit of 200 uploads a minute per repository.
+  # Fills an empty cache. With the GitHub Actions cache, runs one project at a time, so the
+  # projects do not share its limit of 200 uploads a minute per repository.
   cold:
     name: cold / ${{ matrix.project }}
     needs: projects
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: ${{ inputs.backend == 'r2' && 4 || 1 }}
       matrix:
         include: ${{ fromJSON(needs.projects.outputs.matrix) }}
     env:
       BENCH_PROJECT: ${{ matrix.project }}
+      # sccache's server reads these when the first compilation starts it.
+      AWS_ACCESS_KEY_ID: ${{ inputs.backend == 'r2' && secrets.R2_ACCESS_KEY_ID || '' }}
+      AWS_SECRET_ACCESS_KEY: ${{ inputs.backend == 'r2' && secrets.R2_SECRET_ACCESS_KEY || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,7 +96,11 @@ jobs:
 
       - uses: ./
         with:
+          backend: ${{ inputs.backend == 'r2' && 's3' || 'gha' }}
           gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-bucket: ${{ inputs.backend == 'r2' && vars.R2_BUCKET || '' }}
+          s3-endpoint: ${{ inputs.backend == 'r2' && format('https://{0}.r2.cloudflarestorage.com', vars.CLOUDFLARE_ACCOUNT_ID) || '' }}
+          s3-key-prefix: bench/${{ matrix.project }}-${{ env.CACHE_RUN }}/
           summary: false
 
       - name: Build with sccache, filling the cache
@@ -99,6 +125,9 @@ jobs:
         include: ${{ fromJSON(needs.projects.outputs.matrix) }}
     env:
       BENCH_PROJECT: ${{ matrix.project }}
+      # sccache's server reads these when the first compilation starts it.
+      AWS_ACCESS_KEY_ID: ${{ inputs.backend == 'r2' && secrets.R2_ACCESS_KEY_ID || '' }}
+      AWS_SECRET_ACCESS_KEY: ${{ inputs.backend == 'r2' && secrets.R2_SECRET_ACCESS_KEY || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,7 +148,11 @@ jobs:
 
       - uses: ./
         with:
+          backend: ${{ inputs.backend == 'r2' && 's3' || 'gha' }}
           gha-version: bench-${{ matrix.project }}-${{ env.CACHE_RUN }}
+          s3-bucket: ${{ inputs.backend == 'r2' && vars.R2_BUCKET || '' }}
+          s3-endpoint: ${{ inputs.backend == 'r2' && format('https://{0}.r2.cloudflarestorage.com', vars.CLOUDFLARE_ACCOUNT_ID) || '' }}
+          s3-key-prefix: bench/${{ matrix.project }}-${{ env.CACHE_RUN }}/
           read-only: true
           summary: false
 

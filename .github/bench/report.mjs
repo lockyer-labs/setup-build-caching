@@ -11,9 +11,11 @@ if (!root) {
 }
 
 const projects = {};
+const backends = new Set();
 for (const file of readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".json"))) {
   const result = JSON.parse(readFileSync(`${root}/${file}`, "utf8"));
   (projects[result.project] ??= {})[result.label] = result;
+  if (result.label.startsWith("sccache")) backends.add(result.backend ?? "gha");
 }
 
 const seconds = (result) => (result ? `${result.seconds.toFixed(0)} s` : "–");
@@ -32,6 +34,8 @@ function hitRate(result) {
 
 const lines = [
   "## sccache benchmark",
+  "",
+  `Cache backend: ${[...backends].join(", ") || "–"}`,
   "",
   "| Project | Without sccache | sccache, empty cache | sccache, warm cache | Warm cache hits | Not cacheable | Failed uploads |",
   "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",

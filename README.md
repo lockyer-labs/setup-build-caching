@@ -223,3 +223,7 @@ node --test .github/test/lib.test.mjs
 The [Test workflow](.github/workflows/test.yml) builds a small crate twice with each backend and checks
 that the second build hits the cache. The S3 job uses [versitygw](https://github.com/versity/versitygw)
 as a local S3 server.
+
+## Sponsor
+
+If this action saves you build time, consider [sponsoring @daniellockyer on GitHub](https://github.com/sponsors/daniellockyer).

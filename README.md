@@ -21,7 +21,7 @@ cache statistics and adds them to the job summary.
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: lockyer-labs/setup-build-caching@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.1
   - run: cargo build --locked
 ```
 
@@ -41,7 +41,7 @@ steps:
     with:
       role-to-assume: arn:aws:iam::123456789012:role/sccache
       aws-region: eu-west-1
-  - uses: lockyer-labs/setup-build-caching@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.1
     with:
       backend: s3
       s3-bucket: my-sccache-bucket
@@ -57,7 +57,7 @@ The region comes from `AWS_REGION`, which `configure-aws-credentials` sets. The 
 
 ```yaml
 steps:
-  - uses: lockyer-labs/setup-build-caching@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.1
     with:
       backend: s3
       s3-bucket: sccache
@@ -75,7 +75,7 @@ steps:
 Writing only from the default branch stops pull requests from filling or poisoning the cache:
 
 ```yaml
-  - uses: lockyer-labs/setup-build-caching@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.1
     with:
       read-only: ${{ github.ref != 'refs/heads/main' }}
 ```
@@ -159,7 +159,7 @@ To stay under the limits, write to the cache from as few jobs as possible and ma
 for example by only writing from the default branch, or from one leg of a matrix:
 
 ```yaml
-  - uses: lockyer-labs/setup-build-caching@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.1
     with:
       read-only: ${{ github.ref != 'refs/heads/main' || matrix.os != 'ubuntu-24.04' }}
 ```

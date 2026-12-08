@@ -223,7 +223,6 @@ clean with `cargo build --locked`, on `ubuntu-24.04` runners, with either the Gi
 a Cloudflare R2 bucket with the `wnam` location hint:
 
 - **Without sccache** is plain Cargo, as before adding this action.
-- **Empty cache** uses the action with nothing in the cache yet, as on the first run.
 - **Warm cache** uses the action in a later job, on a different VM, reading what the first run stored.
 
 Runner VMs vary a lot in speed, so each job also builds without sccache first, and each sccache build
@@ -233,14 +232,14 @@ with uv's warm cache from a [second run](https://github.com/lockyer-labs/setup-s
 and two R2 runs ([empty cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48082481725),
 [warm cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48090152177)).
 
-| Project | Cache | Without sccache | Empty cache | Warm cache | Failed uploads |
-| --- | --- | ---: | ---: | ---: | ---: |
-| [typst](https://github.com/typst/typst) v0.15.1 | GitHub Actions | 359 s | 435 s (1.08× slower) | 60 s (**5.2× faster**) | 0 |
-| | R2 | 366 s | 351 s (1.06× slower) | 77 s (**5.3× faster**) | 0 |
-| [uv](https://github.com/astral-sh/uv) 0.13.13 | GitHub Actions | 164 s | 272 s (2.0× slower) | 118 s (**1.1× faster**) | 109 |
-| | R2 | 147 s | 253 s (1.6× slower) | 85 s (**1.6× faster**) | 0 |
-| [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | GitHub Actions | 13 s | 9 s (1.4× faster) | 9 s (**1.3× faster**) | 0 |
-| | R2 | 13 s | 11 s (1.3× faster) | 5 s (**2.6× faster**) | 0 |
+| Project | Cache | Without sccache | Warm cache |
+| --- | --- | ---: | ---: |
+| [typst](https://github.com/typst/typst) v0.15.1 | GitHub Actions | 359 s | 60 s (**5.2× faster**) |
+| | R2 | 366 s | 77 s (**5.3× faster**) |
+| [uv](https://github.com/astral-sh/uv) 0.13.13 | GitHub Actions | 164 s | 118 s (**1.1× faster**) |
+| | R2 | 147 s | 85 s (**1.6× faster**) |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | GitHub Actions | 13 s | 9 s (**1.3× faster**) |
+| | R2 | 13 s | 5 s (**2.6× faster**) |
 
 "Without sccache" is the mean of the two builds without it. They differed by up to 50% between VMs,
 so treat these numbers as rough. Every warm build hit every cacheable crate, except uv with the GitHub

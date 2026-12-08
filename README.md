@@ -231,3 +231,7 @@ as a local S3 server.
 ## Sponsor
 
 If this action saves you build time, consider [sponsoring @daniellockyer on GitHub](https://github.com/sponsors/daniellockyer).
+
+## License
+
+[MIT](LICENSE)

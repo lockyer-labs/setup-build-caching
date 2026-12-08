@@ -218,6 +218,8 @@ The action stops the sccache server at the end of the job.
 
 ## Benchmarks
 
+![Build times with and without setup-build-caching, for typst, uv and ripgrep, with the GitHub Actions cache and Cloudflare R2](.github/assets/benchmark.png)
+
 The [Benchmark workflow](.github/workflows/benchmark.yml) builds three open source Rust projects from
 clean with `cargo build --locked`, on `ubuntu-24.04` runners, with either the GitHub Actions cache or
 a Cloudflare R2 bucket with the `wnam` location hint:

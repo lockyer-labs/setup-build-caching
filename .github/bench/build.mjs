@@ -57,7 +57,7 @@ if (cached && engine === "sccache") {
 }
 if (cached && engine === "kache") {
   sh("kache stats --last-build");
-  const json = JSON.parse(execFileSync("kache", ["stats", "--last-build", "--json"], { encoding: "utf8", env }));
+  const json = JSON.parse(execFileSync("kache", ["stats", "--last-build", "--json"], { encoding: "utf8", env, maxBuffer: 512 * 1024 * 1024 }));
   const findSummary = (value) => {
     if (!value || typeof value !== "object") return undefined;
     if (value.summary && "local_hits" in value.summary) return value.summary;

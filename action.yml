@@ -1,0 +1,107 @@
+name: Setup sccache
+description: Install sccache and cache compilations in the GitHub Actions cache or S3
+author: Daniel Lockyer
+branding:
+  icon: zap
+  color: orange
+
+inputs:
+  version:
+    description: >-
+      sccache version to install, such as `0.21.0`, or `latest`.
+    required: false
+    default: "0.21.0"
+  backend:
+    description: >-
+      Where sccache stores its cache.
+      `gha` uses the GitHub Actions cache.
+      `s3` uses an S3 bucket or an S3-compatible service such as R2. Set `s3-bucket`.
+      `local` uses the runner's disk, which only helps on self-hosted runners.
+    required: false
+    default: gha
+  read-only:
+    description: Read from the cache but never write to it.
+    required: false
+    default: "false"
+  rustc-wrapper:
+    description: Set `RUSTC_WRAPPER` so Cargo compiles through sccache.
+    required: false
+    default: "true"
+  cmake-launcher:
+    description: Set `CMAKE_C_COMPILER_LAUNCHER` and `CMAKE_CXX_COMPILER_LAUNCHER` so CMake compiles through sccache.
+    required: false
+    default: "false"
+  disable-incremental:
+    description: >-
+      Set `CARGO_INCREMENTAL=0`. sccache cannot cache crates built incrementally, which
+      Cargo does by default for workspace members in the dev profile.
+    required: false
+    default: "true"
+  summary:
+    description: Write cache statistics to the job summary at the end of the job.
+    required: false
+    default: "true"
+  token:
+    description: GitHub token used to look up the latest sccache release when `version` is `latest`.
+    required: false
+    default: ${{ github.server_url == 'https://github.com' && github.token || '' }}
+  gha-version:
+    description: >-
+      Namespace for cache entries in the GitHub Actions cache (`SCCACHE_GHA_VERSION`).
+      Change it to start from an empty cache.
+    required: false
+    default: ""
+  s3-bucket:
+    description: S3 bucket name (`SCCACHE_BUCKET`). Required when `backend` is `s3`.
+    required: false
+    default: ""
+  s3-region:
+    description: >-
+      S3 region (`SCCACHE_REGION`). Defaults to `AWS_REGION` or `AWS_DEFAULT_REGION`, or to
+      `auto` when `s3-endpoint` is set.
+    required: false
+    default: ""
+  s3-endpoint:
+    description: Custom endpoint for S3-compatible services such as R2 or MinIO (`SCCACHE_ENDPOINT`).
+    required: false
+    default: ""
+  s3-key-prefix:
+    description: Prefix for every cache object's key (`SCCACHE_S3_KEY_PREFIX`).
+    required: false
+    default: ""
+  s3-use-ssl:
+    description: >-
+      `true` or `false`. Whether to use HTTPS when `s3-endpoint` has no scheme
+      (`SCCACHE_S3_USE_SSL`). Leave empty for sccache's default.
+    required: false
+    default: ""
+  s3-virtual-host-style:
+    description: Use virtual-host-style addressing (`SCCACHE_S3_ENABLE_VIRTUAL_HOST_STYLE`).
+    required: false
+    default: "false"
+  s3-server-side-encryption:
+    description: >-
+      `AES256` for SSE-S3 or `aws:kms` for SSE-KMS. Leave empty to use the bucket's default.
+    required: false
+    default: ""
+  s3-kms-key-id:
+    description: KMS key ID or ARN for SSE-KMS with a customer-managed key. Implies `aws:kms`.
+    required: false
+    default: ""
+  s3-no-credentials:
+    description: Send anonymous requests, for a public read-only bucket (`SCCACHE_S3_NO_CREDENTIALS`).
+    required: false
+    default: "false"
+
+outputs:
+  path:
+    description: Absolute path to the sccache binary
+  version:
+    description: Installed sccache version, without a leading `v`
+  backend:
+    description: The backend sccache was configured with, which is `local` if `gha` was requested but the cache service was not available
+
+runs:
+  using: node24
+  main: src/main.mjs
+  post: src/post.mjs

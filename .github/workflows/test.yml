@@ -1,0 +1,148 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  MANIFEST: .github/test/fixture/Cargo.toml
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - run: actionlint
+      - run: node --test .github/test/lib.test.mjs
+
+  local:
+    name: local / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sccache
+        uses: ./
+        with:
+          backend: local
+      - name: Check outputs
+        run: |
+          test "$BACKEND" = local
+          test -x "$SCCACHE"
+          test "$RUSTC_WRAPPER" = "$SCCACHE"
+          test "$CARGO_INCREMENTAL" = 0
+          sccache --version | grep -F "$VERSION"
+        env:
+          BACKEND: ${{ steps.sccache.outputs.backend }}
+          SCCACHE: ${{ steps.sccache.outputs.path }}
+          VERSION: ${{ steps.sccache.outputs.version }}
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-misses 1
+      - run: cargo clean --manifest-path "$MANIFEST"
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-hits 1
+
+  latest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sccache
+        uses: ./
+        with:
+          version: latest
+      - run: sccache --version | grep -F "$VERSION"
+        env:
+          VERSION: ${{ steps.sccache.outputs.version }}
+
+  gha-write:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: sccache
+        uses: ./
+        with:
+          gha-version: test-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: test "$BACKEND" = gha
+        env:
+          BACKEND: ${{ steps.sccache.outputs.backend }}
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-misses 1
+
+  gha-read:
+    needs: gha-write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./
+        with:
+          gha-version: test-${{ github.run_id }}-${{ github.run_attempt }}
+          read-only: true
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-hits 1
+
+  # versitygw serves the S3 API from a directory, standing in for AWS S3, R2 or MinIO.
+  s3:
+    runs-on: ubuntu-24.04
+    services:
+      s3:
+        image: versity/versitygw:v1.12.0
+        env:
+          ROOT_ACCESS_KEY: sccache
+          ROOT_SECRET_KEY: sccache-secret
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /tmp
+        ports:
+          - 7070:7070
+    env:
+      AWS_ACCESS_KEY_ID: sccache
+      AWS_SECRET_ACCESS_KEY: sccache-secret
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create bucket
+        run: |
+          for _ in $(seq 30); do
+            if curl --fail --silent --show-error --aws-sigv4 aws:amz:us-east-1:s3 \
+              --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY" -X PUT http://127.0.0.1:7070/sccache; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - uses: ./
+        with:
+          backend: s3
+          s3-bucket: sccache
+          s3-endpoint: http://127.0.0.1:7070
+          s3-region: us-east-1
+          s3-key-prefix: ${{ github.run_id }}/
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-misses 1
+      - name: Clear the local build and restart sccache
+        run: |
+          cargo clean --manifest-path "$MANIFEST"
+          sccache --stop-server
+      - run: cargo build --manifest-path "$MANIFEST"
+      - run: node .github/test/check-stats.mjs --min-hits 1

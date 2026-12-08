@@ -216,6 +216,38 @@ later jobs skip the download.
 
 The action stops the sccache server at the end of the job.
 
+## Benchmarks
+
+The [Benchmark workflow](.github/workflows/benchmark.yml) builds three open source Rust projects from
+clean with `cargo build --locked`, on `ubuntu-24.04` runners with the GitHub Actions cache:
+
+- **Without sccache** is plain Cargo, as before adding this action.
+- **Empty cache** uses the action with nothing in the cache yet, as on the first run.
+- **Warm cache** uses the action in a later job, on a different VM, reading what the first run stored.
+
+Runner VMs vary a lot in speed, so each job also builds without sccache first, and each sccache build
+is compared with the build without it on the same VM. These are from a single
+[run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288) in December 2026.
+
+| Project | Without sccache | Empty cache | Warm cache | Warm cache hits | Failed uploads |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [typst](https://github.com/typst/typst) v0.15.1 | 359 s | 435 s (1.08× slower) | 60 s (**5.2× faster**) | 349 of 349 | 0 |
+| [uv](https://github.com/astral-sh/uv) 0.13.13 | 164 s | 272 s (2.0× slower) | 106 s (**1.8× faster**) | 824 of 933 | 109 |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 | 13 s | 9 s (1.4× faster) | 9 s (**1.3× faster**) | 36 of 36 | 0 |
+
+"Without sccache" is the mean of the two builds without it. They differed by up to 30% between VMs,
+so treat these numbers as rough.
+
+- **Medium and large projects gain the most.** With every crate cached, typst built 5.2× faster.
+- **Small projects gain little.** Build scripts, proc-macros and linking can't be cached, and they take
+  up most of ripgrep's build. Its first build was faster even with an empty cache, probably because the
+  action turns off incremental compilation, which only costs time on a clean build.
+- **The first build is slower,** because it uploads every result: 8% slower for typst.
+- **Large projects hit the GitHub Actions cache's rate limit.** uv's first build stored 933 results in
+  about 4.5 minutes, just over the [limit](#github-actions-cache-limits) of 200 uploads a minute, and
+  109 uploads failed. Those crates were then compiled again in the warm build, and the uploads probably
+  account for much of the first build taking twice as long. The `s3` backend has no such limit.
+
 ## Development
 
 ```sh

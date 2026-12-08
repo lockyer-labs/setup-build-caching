@@ -1,26 +1,43 @@
-// Usage: node build.mjs <label> <results-dir>, from the project's directory.
-// Builds the project from clean and writes the wall-clock time, plus sccache's statistics when
-// RUSTC_WRAPPER is set, to <results-dir>/<label>.json.
+// Usage: node build.mjs prepare
+//        node build.mjs <label> <results-dir>
+// Run from the project's directory, with BENCH_PROJECT naming an entry in projects.json.
+// `prepare` runs the project's one-off setup, such as fetching dependencies, so it is not timed.
+// Otherwise it builds the project from clean and writes the wall-clock time to
+// <results-dir>/<label>.json. Labels starting with `sccache` build through sccache, and also
+// record its statistics.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const [label, out] = process.argv.slice(2);
-if (!label || !out) {
-  console.error("usage: build.mjs <label> <results-dir>");
+const name = process.env.BENCH_PROJECT;
+const projects = JSON.parse(readFileSync(new URL("projects.json", import.meta.url), "utf8"));
+const project = projects.find((p) => p.project === name);
+if (!project || !label || (label !== "prepare" && !out)) {
+  console.error("usage: BENCH_PROJECT=<project> build.mjs prepare | build.mjs <label> <results-dir>");
   process.exit(64);
 }
-const sccache = Boolean(process.env.RUSTC_WRAPPER);
-const run = (command, args) => execFileSync(command, args, { stdio: "inherit" });
 
-run("cargo", ["clean", "--quiet"]);
-if (sccache) run("sccache", ["--zero-stats"]);
+const sccache = label.startsWith("sccache");
+const env = { ...process.env };
+if (project.cc) env.CC = sccache ? `sccache ${project.cc}` : project.cc;
+if (project.cxx) env.CXX = sccache ? `sccache ${project.cxx}` : project.cxx;
+if (!sccache) delete env.RUSTC_WRAPPER;
+const sh = (command) => execFileSync("bash", ["-euo", "pipefail", "-c", command], { stdio: "inherit", env });
+
+if (label === "prepare") {
+  if (project.prepare) sh(project.prepare);
+  process.exit(0);
+}
+
+sh(project.clean);
+if (sccache) sh("sccache --zero-stats");
 
 const start = performance.now();
-run("cargo", ["build", "--locked"]);
+sh(project.build);
 const seconds = (performance.now() - start) / 1000;
 
-const result = { project: process.env.BENCH_PROJECT ?? path.basename(process.cwd()), label, seconds };
+const result = { project: name, label, seconds };
 if (sccache) {
   const { stats } = JSON.parse(execFileSync("sccache", ["--show-stats", "--stats-format", "json"], { encoding: "utf8" }));
   const sum = (group) => Object.values(group?.counts ?? {}).reduce((total, n) => total + n, 0);

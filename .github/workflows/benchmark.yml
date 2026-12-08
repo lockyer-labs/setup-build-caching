@@ -64,9 +64,9 @@ jobs:
           ref: ${{ matrix.ref }}
           path: project
           persist-credentials: false
-      - name: Install the toolchain and fetch dependencies
+      - name: Prepare
         working-directory: project
-        run: cargo fetch --locked
+        run: node ../.github/bench/build.mjs prepare
 
       - name: Build without sccache
         working-directory: project
@@ -109,9 +109,9 @@ jobs:
           ref: ${{ matrix.ref }}
           path: project
           persist-credentials: false
-      - name: Install the toolchain and fetch dependencies
+      - name: Prepare
         working-directory: project
-        run: cargo fetch --locked
+        run: node ../.github/bench/build.mjs prepare
 
       - name: Build without sccache
         working-directory: project

@@ -1,5 +1,35 @@
 [
-  { "project": "ripgrep", "repository": "BurntSushi/ripgrep", "ref": "16.0.0" },
-  { "project": "typst", "repository": "typst/typst", "ref": "v0.15.1" },
-  { "project": "uv", "repository": "astral-sh/uv", "ref": "0.13.13" }
+  {
+    "project": "ripgrep",
+    "repository": "BurntSushi/ripgrep",
+    "ref": "16.0.0",
+    "prepare": "cargo fetch --locked",
+    "clean": "cargo clean --quiet",
+    "build": "cargo build --locked"
+  },
+  {
+    "project": "typst",
+    "repository": "typst/typst",
+    "ref": "v0.15.1",
+    "prepare": "cargo fetch --locked",
+    "clean": "cargo clean --quiet",
+    "build": "cargo build --locked"
+  },
+  {
+    "project": "uv",
+    "repository": "astral-sh/uv",
+    "ref": "0.13.13",
+    "prepare": "cargo fetch --locked",
+    "clean": "cargo clean --quiet",
+    "build": "cargo build --locked"
+  },
+  {
+    "project": "node",
+    "repository": "nodejs/node",
+    "ref": "v26.14.0",
+    "cc": "gcc",
+    "cxx": "g++",
+    "clean": "rm -rf out config.gypi config.status config.mk icu_config.gypi",
+    "build": "./configure && make -j\"$(nproc)\" node"
+  }
 ]

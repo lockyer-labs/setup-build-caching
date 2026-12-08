@@ -5,6 +5,10 @@ the rest of the job. Compilations are cached in the GitHub Actions cache by defa
 [S3](https://github.com/mozilla/sccache/blob/main/docs/S3.md) or any S3-compatible service such as
 Cloudflare R2.
 
+It caches Rust crates built with Cargo, C and C++ built with GCC, Clang or MSVC, and CUDA built with
+`nvcc`, so it suits Rust projects, C and C++ projects using CMake, Make or similar build systems, and
+projects that mix them, such as Rust crates with native dependencies.
+
 It sets `RUSTC_WRAPPER` so Cargo builds go through sccache, and at the end of the job it prints the
 cache statistics and adds them to the job summary.
 

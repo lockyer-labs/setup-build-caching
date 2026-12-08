@@ -1,4 +1,4 @@
-name: Setup sccache
+name: Setup build caching
 description: Install sccache and cache compilations in the GitHub Actions cache or S3
 author: Daniel Lockyer
 branding:

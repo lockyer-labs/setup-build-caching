@@ -1,4 +1,4 @@
-# setup-sccache
+# setup-build-caching
 
 A GitHub Action that installs [sccache](https://github.com/mozilla/sccache) and configures it for
 the rest of the job. Compilations are cached in the GitHub Actions cache by default, or in
@@ -19,7 +19,7 @@ cache statistics and adds them to the job summary.
 ```yaml
 steps:
   - uses: actions/checkout@v7
-  - uses: lockyer-labs/setup-sccache@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.0
   - run: cargo build --locked
 ```
 
@@ -39,7 +39,7 @@ steps:
     with:
       role-to-assume: arn:aws:iam::123456789012:role/sccache
       aws-region: eu-west-1
-  - uses: lockyer-labs/setup-sccache@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.0
     with:
       backend: s3
       s3-bucket: my-sccache-bucket
@@ -55,7 +55,7 @@ The region comes from `AWS_REGION`, which `configure-aws-credentials` sets. The 
 
 ```yaml
 steps:
-  - uses: lockyer-labs/setup-sccache@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.0
     with:
       backend: s3
       s3-bucket: sccache
@@ -73,7 +73,7 @@ steps:
 Writing only from the default branch stops pull requests from filling or poisoning the cache:
 
 ```yaml
-  - uses: lockyer-labs/setup-sccache@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.0
     with:
       read-only: ${{ github.ref != 'refs/heads/main' }}
 ```
@@ -157,7 +157,7 @@ To stay under the limits, write to the cache from as few jobs as possible and ma
 for example by only writing from the default branch, or from one leg of a matrix:
 
 ```yaml
-  - uses: lockyer-labs/setup-sccache@v0.1.0
+  - uses: lockyer-labs/setup-build-caching@v0.1.0
     with:
       read-only: ${{ github.ref != 'refs/heads/main' || matrix.os != 'ubuntu-24.04' }}
 ```
@@ -227,10 +227,10 @@ a Cloudflare R2 bucket with the `wnam` location hint:
 
 Runner VMs vary a lot in speed, so each job also builds without sccache first, and each sccache build
 is compared with the build without it on the same VM. These are from December 2026: one
-[GitHub Actions cache run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48069534288),
-with uv's warm cache from a [second run](https://github.com/lockyer-labs/setup-sccache/actions/runs/48075836326),
-and two R2 runs ([empty cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48082481725),
-[warm cache](https://github.com/lockyer-labs/setup-sccache/actions/runs/48090152177)).
+[GitHub Actions cache run](https://github.com/lockyer-labs/setup-build-caching/actions/runs/48069534288),
+with uv's warm cache from a [second run](https://github.com/lockyer-labs/setup-build-caching/actions/runs/48075836326),
+and two R2 runs ([empty cache](https://github.com/lockyer-labs/setup-build-caching/actions/runs/48082481725),
+[warm cache](https://github.com/lockyer-labs/setup-build-caching/actions/runs/48090152177)).
 
 | Project | Cache | Without sccache | Warm cache |
 | --- | --- | ---: | ---: |
